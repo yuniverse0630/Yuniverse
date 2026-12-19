@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>YUNiverse</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    /* original palette, restored: deep navy night, mauve horizon,
+       slate platform, teal-blue train, warm lit windows, cream paper */
+    --ink:#f8f5ee; --ink-dim:rgba(248,245,238,.68);
+    --blue:#3e6b7e; --deep:#12365e; --accent:#e0a458;
+    --paper:#f8f5ee; --paper-ink:#12365e;
+    --sky-top:#0b1026; --sky-bot:#4a424e; --city:#182040;
+    --platform-top:70dvh;
+    --train-w:min(1180px,84vw,130dvh);
+    --prop-w:min(940px,84vw,102dvh);
+    --spacing:1200px;
+    --bottom-pad:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  html{ scrollbar-width:thin; scrollbar-color:rgba(248,245,238,.35) #0b1026; }
+  body{
+    margin:0; background:#0b1026; color:var(--ink);
+    font-family:"PingFang TC","Microsoft JhengHei",system-ui,sans-serif; font-weight:300;
+    overflow:hidden;
+  }
+  body.boarded{ overflow-y:auto; overflow-x:hidden; }
+  button,input,select{ font:inherit; }
+  button{ cursor:pointer; }
+  :focus-visible{ outline:2px solid #e0a458; outline-offset:3px; border-radius:4px; }
+  .sr-only{ position:absolute; width:1px;height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  #scroll-space{ height:100dvh; }
+  body.boarded #scroll-space{ height:calc(100dvh + 560vh); }
+
+  .stage{
+    position:sticky; top:0; height:100dvh; overflow:hidden; isolation:isolate;
+    background:linear-gradient(to bottom, var(--sky-top) 0%, var(--sky-bot) 62%, #121a34 100%);
+  }
+
+  /* ---------- flat vector scenery in the original night palette ---------- */
+  .stage::before{ /* original starfield, flat specks */
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(circle 1.6px at 8% 12%, rgba(248,245,238,.9) 98%, transparent),
+      radial-gradient(circle 1.2px at 18% 30%, rgba(248,245,238,.7) 98%, transparent),
+      radial-gradient(circle 1.8px at 27% 9%, rgba(248,245,238,.85) 98%, transparent),
+      radial-gradient(circle 1.1px at 36% 22%, rgba(248,245,238,.6) 98%, transparent),
+      radial-gradient(circle 1.5px at 47% 14%, rgba(248,245,238,.8) 98%, transparent),
+      radial-gradient(circle 1.1px at 55% 32%, rgba(248,245,238,.55) 98%, transparent),
+      radial-gradient(circle 1.7px at 64% 8%, rgba(248,245,238,.9) 98%, transparent),
+      radial-gradient(circle 1.2px at 72% 24%, rgba(248,245,238,.65) 98%, transparent),
+      radial-gradient(circle 1.5px at 82% 13%, rgba(248,245,238,.85) 98%, transparent),
+      radial-gradient(circle 1.1px at 90% 30%, rgba(248,245,238,.6) 98%, transparent),
+      radial-gradient(circle 1.3px at 94% 7%, rgba(248,245,238,.75) 98%, transparent),
+      radial-gradient(circle 1px at 13% 42%, rgba(248,245,238,.5) 98%, transparent),
+      radial-gradient(circle 1px at 42% 40%, rgba(248,245,238,.45) 98%, transparent),
+      radial-gradient(circle 1px at 78% 42%, rgba(248,245,238,.5) 98%, transparent);
+  }
+  .city{
+    position:absolute; left:0; bottom:calc(100dvh - var(--platform-top) + 6dvh);
+    width:calc(100vw + 1500px); height:42dvh; z-index:1; pointer-events:none; will-change:transform;
+  }
+  .city svg{ display:block; width:100%; height:100%; }
+  .cloud{
+    position:absolute; z-index:1; height:26px; border-radius:999px; background:rgba(248,245,238,.13);
+    pointer-events:none; animation:cloud-drift 26s ease-in-out infinite alternate;
+  }
+  .cloud::before,.cloud::after{ content:""; position:absolute; border-radius:50%; background:rgba(248,245,238,.13); }
+  .cloud::before{ width:52px; height:52px; left:16px; top:-26px; }
+  .cloud::after{ width:36px; height:36px; right:14px; top:-17px; }
+  @keyframes cloud-drift{ from{ transform:translateX(-26px);} to{ transform:translateX(46px);} }
+
+  /* station backgrounds (behind the train) and foreground props (in front) */
+  .world-bg,.world-fg{
+    position:absolute; inset:0; pointer-events:none; will-change:transform;
+    opacity:0; transition:opacity 1.2s ease;
+  }
+  .world-bg{ z-index:2; } .world-fg{ z-index:6; }
+  body.boarded .world-bg, body.boarded .world-fg{ opacity:1; }
+  .departure-bg,.departure{ position:absolute; inset:0; pointer-events:none; transition:opacity 1.2s ease; }
+  .departure-bg{ z-index:2; } .departure{ z-index:6; }
+  body.boarded .departure-bg, body.boarded .departure{ opacity:0; }
+  .scene{ position:absolute; top:0; height:100%; }
+
+  /* outdoor station background: grass, trees, railing */
+  .grass{
+    position:absolute; left:0; right:0; bottom:calc(100dvh - var(--platform-top) + 4.2dvh); height:4.6dvh;
+    background:linear-gradient(to bottom,#242c4e,#182040);
+  }
+  .railing{
+    position:absolute; left:0; right:0; bottom:calc(100dvh - var(--platform-top) + 8.2dvh); height:3.6dvh;
+    border-top:5px solid #939bb5; border-bottom:4px solid rgba(147,155,181,.85);
+    background:repeating-linear-gradient(to right,#939bb5 0 5px,transparent 5px 46px);
+  }
+  .tree{
+    position:absolute; bottom:calc(100dvh - var(--platform-top) + 4.6dvh); --s:1;
+    width:calc(var(--prop-w)*.15*var(--s)); height:calc(var(--prop-w)*.26*var(--s)); min-width:54px; min-height:96px;
+  }
+  .tree::before{ content:""; position:absolute; bottom:0; left:46%; width:9%; height:36%; background:#2b4f5e; border-radius:4px; }
+  .tree::after{
+    content:""; position:absolute; top:0; left:0; right:0; height:70%;
+    border-radius:50% 50% 46% 54% / 58% 58% 42% 42%;
+    background:radial-gradient(circle at 34% 30%, #39436a 0 34%, transparent 35%),
+               radial-gradient(circle at 68% 42%, #2f3860 0 40%, transparent 41%),
+               #242c4e;
+  }
+  .tree.pine::after{
+    border-radius:0; background:#1c2444;
+    clip-path:polygon(50% 0,78% 34%,66% 34%,88% 66%,72% 66%,96% 100%,4% 100%,28% 66%,12% 66%,34% 34%,22% 34%);
+  }
+  .sun{
+    position:absolute; top:7dvh; width:9dvh; height:9dvh; border-radius:50%;
+    background:#e2c988; box-shadow:0 0 0 14px rgba(226,201,136,.18);
+  }
+
+  /* underground station background: enclosed wall, dark ceiling, lightboxes */
+  .under-wall{
+    position:absolute; left:0; right:0; top:0; bottom:calc(100dvh - var(--platform-top));
+    background:
+      repeating-linear-gradient(to right, rgba(147,155,181,.14) 0 2px, transparent 2px 92px),
+      repeating-linear-gradient(to bottom, rgba(147,155,181,.12) 0 2px, transparent 2px 46px),
+      linear-gradient(to bottom,#161e3c,#121a34);
+  }
+  .under-wall::before,.under-wall::after{
+    content:""; position:absolute; top:0; bottom:0; width:14px; background:#0e1428;
+  }
+  .under-wall::before{ left:0; } .under-wall::after{ right:0; }
+  .ceiling{
+    position:absolute; left:0; right:0; top:0; height:13dvh; background:#0e1428;
+  }
+  .ceiling::before{
+    content:""; position:absolute; left:0; right:0; top:58%; height:9px; border-radius:4px;
+    background:repeating-linear-gradient(to right, transparent 0 130px, #ffd98a 130px 225px, transparent 225px 350px);
+  }
+  .ceiling::after{
+    content:""; position:absolute; left:0; right:0; bottom:0; height:6px; background:#242c4e;
+  }
+  .ad{
+    position:absolute; top:19dvh; width:calc(var(--prop-w)*.20); min-width:104px;
+    height:calc(var(--prop-w)*.13); min-height:66px;
+    background:linear-gradient(135deg,#f8f5ee 0 58%,#e8e2d2 58% 100%);
+    border:6px solid #39436a; border-radius:10px; overflow:hidden;
+  }
+  .ad::before{
+    content:""; position:absolute; left:10%; right:34%; top:16%; height:12px; border-radius:6px; background:#3e6b7e;
+    box-shadow:0 22px 0 rgba(62,107,126,.55), 0 44px 0 rgba(224,164,88,.65);
+  }
+  .ad::after{
+    content:""; position:absolute; right:9%; top:14%; width:17%; aspect-ratio:1; border-radius:50%; background:#e0a458;
+  }
+  /* construction fence behind the barrier */
+  .fence{
+    position:absolute; left:0; right:0; bottom:calc(100dvh - var(--platform-top) + 4dvh); height:17dvh;
+    background:
+      repeating-linear-gradient(to right, rgba(147,155,181,.35) 0 4px, transparent 4px 120px),
+      linear-gradient(to bottom,#1c2444,#121a34);
+    border-top:8px solid #e0a458;
+  }
+
+  /* ---------- track bed + slate platform floor ---------- */
+  .track-bed{
+    position:absolute; left:0; right:0; top:calc(var(--platform-top) - 6.5dvh); height:6.5dvh; z-index:3;
+    background:#0e1428; pointer-events:none;
+  }
+  .track-bed::before,.track-bed::after{ content:""; position:absolute; left:0; right:0; height:3px; background:#adb4c8; }
+  .track-bed::before{ top:34%; } .track-bed::after{ top:72%; opacity:.75; }
+  .sleepers{
+    position:absolute; left:0; right:0; top:calc(var(--platform-top) - 6.5dvh); height:6.5dvh; z-index:3;
+    pointer-events:none; will-change:background-position;
+    background:repeating-linear-gradient(to right, rgba(248,245,238,.16) 0 12px, transparent 12px 56px);
+    background-size:56px 100%; background-repeat:repeat-x;
+  }
+  .platform{
+    position:absolute; left:0; right:0; top:var(--platform-top); bottom:0; z-index:4; pointer-events:none;
+    background:
+      repeating-linear-gradient(to right, rgba(11,16,38,.20) 0 2px, transparent 2px 124px),
+      repeating-linear-gradient(to bottom, rgba(11,16,38,.16) 0 2px, transparent 2px 62px),
+      linear-gradient(to bottom,#939bb5 0%,#5e6582 26%,#39436a 55%,#121a34 100%);
+  }
+  .platform::before{ /* yellow safety line */
+    content:""; position:absolute; left:0; right:0; top:3.6dvh; height:3dvh; background:#e2c988;
+  }
+  .platform::after{ /* pale platform edge */
+    content:""; position:absolute; left:0; right:0; top:0; height:6px; background:#cbd4df;
+  }
+  .lit-track{
+    position:absolute; left:0; top:calc(var(--platform-top) - 2px); height:4px; width:0; z-index:5;
+    background:var(--accent); pointer-events:none;
+  }
+
+  /* ---------- platform props (flat vector furnishings, original palette) ---------- */
+  .pillar{
+    position:absolute; top:0; bottom:13.5dvh; width:calc(var(--prop-w)*.048); min-width:18px;
+    background:linear-gradient(to right,#4d5577,#39436a); border-radius:6px;
+  }
+  .pillar::before{ /* base fence */
+    content:""; position:absolute; left:-34%; right:-34%; bottom:0; height:calc(var(--prop-w)*.085); min-height:44px;
+    border-top:5px solid #939bb5; border-bottom:5px solid #939bb5;
+    background:repeating-linear-gradient(to right,#939bb5 0 5px,transparent 5px 13px);
+  }
+  .pillar.dark{ background:linear-gradient(to right,#2f3860,#242c4e); }
+  .pillar.dark::before{ border-color:#39436a; background:repeating-linear-gradient(to right,#39436a 0 5px,transparent 5px 13px); }
+  .pillar.dark::after{ /* peach band, fig.2 */
+    content:""; position:absolute; left:0; right:0; top:64%; height:3dvh; background:#e0a458;
+  }
+  .pillar-sign{
+    position:absolute; right:calc(100% + 12px); top:15dvh;
+    width:calc(var(--prop-w)*.17); min-width:76px; height:calc(var(--prop-w)*.21); min-height:96px;
+    background:#2f3860; border-radius:12px;
+  }
+  .pillar-sign::before{
+    content:""; position:absolute; left:13%; right:13%; top:14%; height:11px; border-radius:6px;
+    background:rgba(248,245,238,.75);
+    box-shadow:0 24px 0 rgba(248,245,238,.5), 0 48px 0 rgba(248,245,238,.42), 0 72px 0 rgba(248,245,238,.34);
+  }
+  .speaker{
+    position:absolute; left:calc(100% + 8px); top:12.5dvh;
+    width:calc(var(--prop-w)*.058); min-width:28px; height:calc(var(--prop-w)*.046); min-height:22px;
+    background:#939bb5; clip-path:polygon(0 34%,52% 34%,100% 0,100% 100%,52% 66%,0 66%);
+  }
+  .timetable{
+    position:absolute; top:9dvh; width:calc(var(--prop-w)*.34); min-width:138px; aspect-ratio:1.85;
+    background:#0d2c4e; border-radius:12px; padding:12px 16px; color:#f8f5ee;
+    box-shadow:0 14px 26px rgba(0,0,0,.45);
+  }
+  .timetable::before,.timetable::after{
+    content:""; position:absolute; bottom:100%; width:7px; height:9dvh; background:#39436a;
+  }
+  .timetable::before{ left:14%; } .timetable::after{ right:14%; }
+  .tt-head{
+    display:flex; align-items:center; gap:9px; font-size:13px; letter-spacing:.34em; margin-bottom:9px;
+  }
+  .tt-head::before{
+    content:""; width:19px; height:19px; flex:none; border-radius:50%;
+    border:2.5px solid #f8f5ee;
+    background:linear-gradient(to right,transparent 46%,#f8f5ee 46% 54%,transparent 54%),
+               linear-gradient(to bottom,transparent 30%,#f8f5ee 30% 50%,transparent 50%);
+  }
+  .tt-row{ display:flex; align-items:center; gap:8px; margin-top:11px; }
+  .tt-row i{ display:block; height:11px; border-radius:4px; background:#3e6b7e; }
+  .tt-row i:first-child{ flex:1.5; } .tt-row i:nth-child(2){ flex:.7; background:rgba(248,245,238,.75); }
+  .tt-row b{ width:26px; height:11px; border-radius:4px; background:#ffd98a; }
+  .tt-row b.r{ background:#d97c33; }
+  .bench{
+    position:absolute; bottom:15.5dvh; width:calc(var(--prop-w)*.30); min-width:124px;
+    height:calc(var(--prop-w)*.155); min-height:64px;
+  }
+  .bench::before{ /* backrest with slats */
+    content:""; position:absolute; left:0; right:0; top:0; height:56%; border-radius:9px 9px 4px 4px;
+    background:repeating-linear-gradient(to right,#39436a 0 34px,#2f3860 34px 38px);
+  }
+  .bench::after{ /* seat */
+    content:""; position:absolute; left:-2%; right:-2%; bottom:26%; height:15%; border-radius:5px; background:#242c4e;
+  }
+  .bench i{ position:absolute; bottom:0; width:9px; height:28%; background:#939bb5; border-radius:3px; }
+  .bench i.l1{ left:12%; } .bench i.l2{ right:12%; }
+  .machines{ position:absolute; bottom:15.5dvh; display:flex; gap:calc(var(--prop-w)*.018); }
+  .machine{
+    position:relative; width:calc(var(--prop-w)*.062); min-width:31px;
+    height:calc(var(--prop-w)*.185); min-height:78px;
+    background:linear-gradient(to bottom,#3e6b7e,#33566b); border-radius:9px 9px 4px 4px;
+  }
+  .machines.blue .machine{ background:linear-gradient(to bottom,#39436a,#2f3860); }
+  .machine::before{ /* screen */
+    content:""; position:absolute; left:11%; right:11%; top:6%; height:27%; border-radius:5px;
+    background:linear-gradient(135deg,#ffd98a 0 60%,#e2c988 60% 100%);
+    box-shadow:inset 0 0 0 3px rgba(248,245,238,.85);
+  }
+  .machine::after{ /* slot */
+    content:""; position:absolute; left:30%; right:30%; top:44%; height:6px; border-radius:3px; background:rgba(11,16,38,.55);
+  }
+  .signpost{ position:absolute; top:10dvh; width:calc(var(--prop-w)*.16); min-width:86px; text-align:center; }
+  .signpost::before,.signpost::after{ content:""; position:absolute; bottom:100%; width:6px; height:10dvh; background:#39436a; }
+  .signpost::before{ left:16%; } .signpost::after{ right:16%; }
+  .sign-board{
+    background:#0d2c4e; border:3px solid #39436a; border-radius:12px; padding:9px 6px 10px; line-height:1.35;
+    box-shadow:0 12px 24px rgba(0,0,0,.4); transition:box-shadow .5s, border-color .5s;
+  }
+  .sign-board .no{ display:block; font-size:11px; letter-spacing:.35em; color:#adb4c8; }
+  .sign-board .nm{ display:block; font-family:"Songti TC","PMingLiU",serif; font-size:17px; font-weight:600; color:#f8f5ee; }
+  .scene.lit .sign-board{ border-color:var(--accent); box-shadow:0 0 0 5px rgba(224,164,88,.28), 0 12px 24px rgba(0,0,0,.4); }
+  
+  .trash{
+    position:absolute; bottom:15.5dvh; width:calc(var(--prop-w)*.04); min-width:24px;
+    height:calc(var(--prop-w)*.085); min-height:42px; background:#39436a; border-radius:5px 5px 7px 7px;
+  }
+  .trash::before{ content:""; position:absolute; left:-8%; right:-8%; top:-9px; height:10px; border-radius:4px; background:#939bb5; }
+
+  /* flat little people on the platform */
+  .dot{
+    position:absolute; bottom:15.5dvh; --c:#39436a;
+    width:calc(var(--prop-w)*.052); min-width:21px; height:calc(var(--prop-w)*.17); min-height:56px;
+    background:radial-gradient(ellipse 62% 7% at 50% 99%, rgba(0,0,0,.4), transparent 70%);
+  }
+  .dot::before{ /* head */
+    content:""; position:absolute; top:0; left:50%; transform:translateX(-50%);
+    width:calc(var(--prop-w)*.037); min-width:15px; aspect-ratio:1; border-radius:50%;
+    background:linear-gradient(to bottom,#2b4f5e 0 34%,#e2c988 35% 100%);
+  }
+  .dot::after{ /* body */
+    content:""; position:absolute; top:24%; bottom:2%; left:16%; right:16%;
+    background:linear-gradient(to bottom,var(--c) 0 62%, color-mix(in srgb,var(--c) 72%,#0b1026) 63% 100%);
+    border-radius:42% 42% 10px 10px / 30% 30% 10px 10px;
+  }
+  .scene.played .dot.board-a{ animation:walk-in 2.6s ease forwards; }
+  .scene.played .dot.board-b{ animation:walk-in 2.6s ease .45s forwards; }
+  .scene.played .dot.farewell{ animation:fade-stay 3.4s ease forwards; }
+  @keyframes walk-in{
+    0%{ transform:translate(0,0); opacity:1;}
+    25%{ transform:translate(calc(var(--walk-to)*.25),-4px);}
+    50%{ transform:translate(calc(var(--walk-to)*.5),0);}
+    75%{ transform:translate(calc(var(--walk-to)*.75),-4px); opacity:1;}
+    100%{ transform:translate(var(--walk-to),0); opacity:0;} }
+  @keyframes fade-stay{ 0%{opacity:1;} 100%{opacity:.45;} }
+
+  /* construction barrier at the end of the line */
+  .track-end{
+    position:absolute; top:calc(var(--platform-top) - 6.5dvh); left:56%; right:0; height:6.5dvh;
+    background:linear-gradient(to right, transparent, #121a34 22%);
+  }
+  .barrier-board{
+    position:absolute; bottom:calc(15.5dvh + var(--train-w)*.10); width:calc(var(--prop-w)*.17); min-width:118px;
+    padding:10px 0 11px; text-align:center; background:#f8f5ee; border:3px solid #e0a458; border-radius:12px;
+    font-family:"Songti TC","PMingLiU",serif; font-size:19px; font-weight:600; letter-spacing:.3em; text-indent:.3em;
+    color:var(--deep); box-shadow:0 14px 28px rgba(0,0,0,.45);
+  }
+  .barrier-legs{
+    position:absolute; bottom:15.5dvh; width:calc(var(--prop-w)*.12); min-width:84px; height:calc(var(--prop-w)*.10); min-height:44px;
+    background:linear-gradient(to right, transparent 0 8px, #939bb5 8px 15px, transparent 15px calc(100% - 15px), #939bb5 calc(100% - 15px) calc(100% - 8px), transparent calc(100% - 8px));
+  }
+  .barrier-stripe{
+    position:absolute; bottom:calc(15.5dvh + var(--train-w)*.045); height:16px; border-radius:4px;
+    background:repeating-linear-gradient(45deg,#e0a458 0 16px,#f8f5ee 16px 32px);
+    box-shadow:0 10px 20px rgba(0,0,0,.45);
+  }
+  .cone{
+    position:absolute; bottom:15.5dvh; width:calc(var(--prop-w)*.045); min-width:26px;
+    height:calc(var(--prop-w)*.075); min-height:42px;
+    background:linear-gradient(to bottom,#d97c33 0 38%,#f8f5ee 39% 58%,#d97c33 59% 100%);
+    clip-path:polygon(50% 0,86% 100%,14% 100%);
+  }
+
+  /* ---------- train: original teal-blue car, big close-up scale ---------- */
+  .train-wrap{
+    /* docked with the nose at ~85% of the screen width, fully in frame,
+       big close-up side view; loading, intro and screen 2 share this spot */
+    position:absolute; left:calc(85% - var(--train-w)); bottom:calc(100dvh - var(--platform-top) - 4px);
+    z-index:5; width:var(--train-w); will-change:transform;
+  }
+  .train-svg{ display:block; width:100%; height:auto; }
+  .door-spill{
+    position:absolute; left:63%; top:calc(100% - 8px); width:19%; height:9dvh; opacity:0; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 0%, rgba(255,217,138,.75), transparent 68%);
+    transition:opacity .8s ease;
+  }
+  .waiting{ position:absolute; z-index:7; inset:0; pointer-events:none; transition:opacity 1s ease; }
+  .waiting .dot{ position:absolute; }
+  #hero-passenger{ transition:transform 1.7s cubic-bezier(.45,0,.3,1) .5s, opacity 1.7s ease .5s; }
+  body.punching #hero-passenger{ transform:translateX(var(--walk,120px)); opacity:0; }
+  body.boarded .waiting{ opacity:0; }
+
+  /* ---------- loading: only scenery + a small percent ---------- */
+  body:not(.arrived) .stage{ cursor:pointer; }
+  .loading-ui{ position:absolute; inset:0; z-index:15; pointer-events:none; transition:opacity .9s ease; }
+  .loading-ui .pct{
+    position:absolute; left:52%; top:calc(var(--platform-top) + 10dvh); transform:translateX(-50%);
+    font-family:"Songti TC","PMingLiU",serif; font-weight:400; font-size:15px; letter-spacing:.12em;
+    line-height:1; color:#f8f5ee;
+    background:rgba(18,26,52,.92); border-radius:999px; padding:6px 12px;
+    box-shadow:0 6px 16px rgba(0,0,0,.45);
+  }
+  .loading-ui .pct small{ font-size:12px; color:var(--ink-dim); margin-left:2px; }
+  body.arrived .loading-ui{ opacity:0; }
+  body.arrived .loading-ui *{ pointer-events:none !important; }
+
+  /* ---------- intro: park -> background dims -> intro -> ticket ---------- */
+  .dim{
+    position:absolute; inset:0; z-index:12; pointer-events:none; opacity:0;
+    background:linear-gradient(100deg, rgba(11,16,38,.84) 0%, rgba(11,16,38,.6) 55%, rgba(11,16,38,.42) 100%);
+    transition:opacity 1.5s ease;
+  }
+  body.introducing .dim{ opacity:1; }
+  body.introducing.punching .dim, body.introducing.boarded .dim{
+    opacity:0; transition:opacity 1.5s ease .35s;
+  }
+  .intro{
+    position:absolute; z-index:14; left:clamp(18px,6vw,84px); top:22dvh; max-width:430px; color:#f8f5ee;
+    opacity:0; transform:translateY(14px); transition:opacity 1.4s ease .45s, transform 1.4s ease .45s; pointer-events:none;
+  }
+  body.introducing .intro{ opacity:1; transform:none; }
+  body.introducing.boarded .intro, body.introducing.punching .intro{ opacity:0; transform:translateY(-10px); transition-delay:0s; }
+  .intro h2{ margin:0 0 16px; font-family:"Songti TC","PMingLiU",serif; font-weight:500;
+    font-size:clamp(26px,4.4vw,44px); line-height:1.45; letter-spacing:.06em; text-shadow:0 2px 24px rgba(11,16,38,.7); }
+  .intro p{ margin:0; font-size:15px; line-height:2; color:rgba(248,245,238,.92); text-shadow:0 1px 14px rgba(11,16,38,.85); }
+
+  /* ---------- ticket form: solid opaque paper ---------- */
+  .ticket-card{
+    position:absolute; z-index:16; right:clamp(16px,6vw,84px); bottom:calc(var(--bottom-pad) + 6dvh);
+    width:min(560px, calc(100vw - 32px)); color:var(--paper-ink);
+    display:flex;
+    filter:drop-shadow(0 30px 44px rgba(0,0,0,.55));
+    opacity:0; transform:translateY(56dvh) rotate(-1.2deg); pointer-events:none;
+    transition:transform 1.3s cubic-bezier(.22,.9,.26,1), opacity .7s ease;
+  }
+  body.ticket-ready .ticket-card{ opacity:1; transform:none; pointer-events:auto; }
+  body.ticket-ready.punching .ticket-card{ transform:translateY(8px) rotate(.4deg); transition:transform .9s ease; }
+  body.ticket-ready.boarded .ticket-card{ opacity:0; transform:translateY(40px) scale(.96); pointer-events:none; transition:all .9s ease; }
+  .ticket-main{
+    flex:1; padding:22px 24px 20px; min-width:0; position:relative;
+    background:linear-gradient(to bottom,#f8f5ee,#f1ead9); border-radius:6px 0 0 6px;
+    -webkit-mask-image:radial-gradient(circle 10px at 100% 0, transparent 9px, #000 10px), radial-gradient(circle 10px at 100% 100%, transparent 9px, #000 10px);
+    -webkit-mask-composite:source-in;
+    mask-image:radial-gradient(circle 10px at 100% 0, transparent 9px, #000 10px), radial-gradient(circle 10px at 100% 100%, transparent 9px, #000 10px);
+    mask-composite:intersect;
+    clip-path:polygon(0 0, 100% 0, calc(100% - 0px) 3%, calc(100% - 0px) 7%, calc(100% - 0px) 12%, calc(100% - 0px) 17%, calc(100% - 0px) 22%, calc(100% - 0px) 27%, calc(100% - 0px) 33%, calc(100% - 0px) 38%, calc(100% - 0px) 44%, calc(100% - 0px) 49%, calc(100% - 0px) 55%, calc(100% - 0px) 60%, calc(100% - 0px) 66%, calc(100% - 0px) 71%, calc(100% - 0px) 77%, calc(100% - 0px) 82%, calc(100% - 0px) 88%, calc(100% - 0px) 93%, calc(100% - 0px) 97%, 100% 100%, 0 100%);
+    transition:clip-path .5s ease .05s;
+  }
+  .ticket-main::before{ content:""; position:absolute; left:0; right:0; top:0; height:7px; border-radius:6px 0 0 0;
+    background:linear-gradient(to right,#12365e 0 55%,#e0a458 55% 100%); }
+  body.punching .ticket-main, body.boarded .ticket-main{
+    clip-path:polygon(0 0, 100% 0, calc(100% - 7px) 3%, calc(100% - 1.2px) 7%, calc(100% - 8.2px) 12%, calc(100% - 2px) 17%, calc(100% - 7.4px) 22%, calc(100% - .8px) 27%, calc(100% - 8.5px) 33%, calc(100% - 2.6px) 38%, calc(100% - 7px) 44%, calc(100% - 1px) 49%, calc(100% - 8px) 55%, calc(100% - 1.8px) 60%, calc(100% - 7.6px) 66%, calc(100% - 1.2px) 71%, calc(100% - 8.4px) 77%, calc(100% - 2.2px) 82%, calc(100% - 7.2px) 88%, calc(100% - 1px) 93%, calc(100% - 6.6px) 97%, 100% 100%, 0 100%);
+  }
+  .ticket-main .route{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .ticket-main .route b{ font-family:"Songti TC","PMingLiU",serif; font-size:21px; font-weight:600; letter-spacing:.12em; color:var(--deep); }
+  .ticket-main .route span{ font-size:12px; letter-spacing:.3em; color:#808f9e; }
+  .ticket-main .route .arrow{ color:#d97c33; letter-spacing:0; }
+  .fields{ display:grid; grid-template-columns:1fr 1fr; gap:16px 22px; margin-top:18px; }
+  .field label{ display:block; font-size:11.5px; letter-spacing:.28em; color:#808f9e; margin-bottom:5px; }
+  .field input,.field select{
+    width:100%; min-height:40px; border:0; border-bottom:1.5px solid #cbd4df; background:transparent;
+    color:var(--paper-ink); font-size:16px; padding:4px 2px; border-radius:0;
+  }
+  .field input:focus,.field select:focus{ outline:none; border-bottom-color:#d97c33; }
+  .field input::placeholder{ color:#a9b0c4; }
+  .ticket-actions{ display:flex; align-items:center; gap:16px; margin-top:22px; flex-wrap:wrap; }
+  #punch-btn{
+    background:var(--deep); color:#fff; border:0; border-radius:999px; padding:12px 30px; min-height:46px;
+    font-size:15px; letter-spacing:.3em; text-indent:.3em; box-shadow:0 10px 24px rgba(18,54,94,.35);
+    transition:background .3s, transform .3s;
+  }
+  #punch-btn:hover{ background:#1a4979; transform:translateY(-1px); }
+  #skip-form{ background:none; border:0; color:#808f9e; font-size:13px; letter-spacing:.18em; padding:10px 6px; min-height:40px; }
+  #skip-form:hover{ color:var(--deep); }
+  .ticket-note{ margin:12px 0 0; font-size:11.5px; letter-spacing:.14em; color:#808f9e; }
+  .ticket-stub{
+    width:132px; flex:none; border-left:2px dashed #cbd4df; padding:22px 16px; position:relative;
+    display:flex; flex-direction:column; gap:12px; background:linear-gradient(to bottom,#f8f5ee,#f1ead9);
+    border-radius:0 6px 6px 0;
+    -webkit-mask-image:radial-gradient(circle 10px at 0 0, transparent 9px, #000 10px), radial-gradient(circle 10px at 0 100%, transparent 9px, #000 10px);
+    -webkit-mask-composite:source-in;
+    mask-image:radial-gradient(circle 10px at 0 0, transparent 9px, #000 10px), radial-gradient(circle 10px at 0 100%, transparent 9px, #000 10px);
+    mask-composite:intersect;
+    clip-path:polygon(0 0, 100% 0, 100% 100%, 0 100%, 0px 97%, 0px 93%, 0px 88%, 0px 82%, 0px 77%, 0px 71%, 0px 66%, 0px 60%, 0px 55%, 0px 49%, 0px 44%, 0px 38%, 0px 33%, 0px 27%, 0px 22%, 0px 17%, 0px 12%, 0px 7%, 0px 3%);
+    transition:transform .85s cubic-bezier(.25,.9,.3,1.12) .08s, border-left-color .3s ease .1s, clip-path .5s ease .05s;
+  }
+  .stub-item small{ display:block; font-size:10.5px; letter-spacing:.3em; color:#808f9e; margin-bottom:3px; }
+  .stub-item b{ font-family:"Songti TC","PMingLiU",serif; font-size:15px; font-weight:600; letter-spacing:.08em; }
+  /* torn along the perforation: jagged paper edges on both sides,
+     the stub pulls slightly away from the ticket body */
+  .tear{
+    position:absolute; top:7px; bottom:7px; width:10px; opacity:0; pointer-events:none;
+    background:
+      repeating-linear-gradient(to bottom, rgba(128,143,158,.35) 0 1px, transparent 1px 5px),
+      linear-gradient(to right, #f8f5ee, #e8e2d2);
+    transition:opacity .3s ease .14s;
+  }
+  .tear-main{
+    right:0; transform-origin:100% 50%;
+    clip-path:polygon(100% 0, 30% 3%, 88% 7%, 18% 12%, 80% 17%, 26% 22%, 92% 27%, 15% 33%, 74% 38%, 30% 44%, 90% 49%, 20% 55%, 82% 60%, 24% 66%, 88% 71%, 16% 77%, 78% 82%, 28% 88%, 90% 93%, 34% 97%, 100% 100%, 0 100%, 0 0);
+  }
+  .tear-stub{
+    left:0; transform-origin:0 50%;
+    clip-path:polygon(0 0, 70% 3%, 12% 7%, 82% 12%, 20% 17%, 74% 22%, 8% 27%, 85% 33%, 26% 38%, 70% 44%, 10% 49%, 80% 55%, 18% 60%, 76% 66%, 12% 71%, 84% 77%, 22% 82%, 72% 88%, 10% 93%, 66% 97%, 0 100%, 100% 100%, 100% 0);
+  }
+  body.punching .tear, body.boarded .tear{ opacity:1; }
+  body.punching .ticket-stub, body.boarded .ticket-stub{
+    transform:translateX(13px) translateY(3px) rotate(1.7deg);
+    border-left-color:transparent;
+    clip-path:polygon(0 0, 100% 0, 100% 100%, 0 100%, 6.6px 97%, 1px 93%, 7.2px 88%, 2.2px 82%, 8.4px 77%, 1.2px 71%, 7.6px 66%, 1.8px 60%, 8px 55%, 1px 49%, 7px 44%, 2.6px 38%, 8.5px 33%, .8px 27%, 7.4px 22%, 2px 17%, 8.2px 12%, 1.2px 7%, 7px 3%);
+  }
+
+  /* ---------- journey UI ---------- */
+  .journey-ui{ position:absolute; inset:0; z-index:14; pointer-events:none; opacity:0; visibility:hidden; transition:opacity 1.2s ease .3s, visibility 1.2s; }
+  body.boarded .journey-ui{ opacity:1; visibility:visible; }
+  .keepsake{
+    position:absolute; top:calc(22px + env(safe-area-inset-top,0px)); right:clamp(16px,4vw,44px);
+    background:var(--paper); color:var(--paper-ink); border-radius:4px; padding:9px 14px 9px 16px;
+    font-size:12px; letter-spacing:.16em; box-shadow:0 12px 28px rgba(0,0,0,.45); transform:rotate(1.4deg);
+    border-left:2px dashed #cbd4df;
+  }
+  .keepsake b{ font-family:"Songti TC","PMingLiU",serif; font-size:13.5px; }
+  .scroll-hint{
+    position:absolute; left:50%; top:15dvh; transform:translateX(-50%); text-align:center;
+    font-size:13px; letter-spacing:.42em; text-indent:.42em; color:#f8f5ee; transition:opacity .8s;
+    background:rgba(18,26,52,.92); border-radius:999px; padding:11px 22px 11px 26px;
+    box-shadow:0 10px 24px rgba(0,0,0,.45);
+  }
+  .scroll-hint::after{ content:""; display:block; width:1px; height:34px; margin:10px auto -4px;
+    background:linear-gradient(to bottom, rgba(224,164,88,.8), transparent); animation:hint-drop 2.2s ease-in-out infinite; }
+  @keyframes hint-drop{ 0%,100%{ transform:scaleY(.55); transform-origin:top; opacity:.5;} 50%{ transform:scaleY(1); opacity:1;} }
+
+  .end-msg{
+    position:absolute; left:50%; top:17dvh; transform:translateX(-50%); width:min(520px,86vw); text-align:center; opacity:0;
+    background:rgba(248,245,238,.97); border-radius:16px; padding:26px 28px 24px;
+    box-shadow:0 20px 44px rgba(0,0,0,.5);
+  }
+  .end-msg h2{ margin:0 0 12px; font-family:"Songti TC","PMingLiU",serif; font-weight:600; font-size:clamp(24px,4vw,36px); letter-spacing:.14em; line-height:1.6; color:var(--deep); }
+  .end-msg p{ margin:0; font-size:14.5px; line-height:2; color:rgba(18,54,94,.85); }
+
+  .ribbon{ position:absolute; left:0; right:0; bottom:calc(var(--bottom-pad) + 74px); height:118px; }
+  .station-ticket{
+    position:absolute; left:50%; bottom:0; width:168px; margin-left:-84px; text-align:left;
+    background:linear-gradient(to bottom,#f8f5ee,#f1ead9); color:var(--paper-ink); border:0; border-radius:5px; padding:16px 16px 12px;
+    box-shadow:0 18px 38px rgba(0,0,0,.5); pointer-events:auto; will-change:transform,opacity; overflow:hidden;
+  }
+  .station-ticket::before{ content:""; position:absolute; left:0; right:0; top:0; height:6px;
+    background:linear-gradient(to right,#12365e 0 55%,#e0a458 55% 100%); }
+  .station-ticket .t-no{ font-size:10.5px; letter-spacing:.32em; color:#808f9e; }
+  .station-ticket .t-nm{ display:block; font-family:"Songti TC","PMingLiU",serif; font-size:19px; font-weight:600; letter-spacing:.1em; margin:4px 0 3px; }
+  .station-ticket .t-dt{ font-size:11.5px; letter-spacing:.2em; color:#808f9e; }
+  .station-ticket .t-open{ display:block; margin-top:9px; font-size:11px; letter-spacing:.24em; color:#d97c33; }
+  .station-ticket::after{ content:""; position:absolute; right:34px; top:0; bottom:0; border-left:2px dashed #cbd4df; }
+
+  .progress{
+    position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--bottom-pad) + 18px);
+    width:min(560px,86vw); height:44px; pointer-events:auto;
+  }
+  .progress-track{ position:absolute; left:0; right:0; top:14px; height:2px; background:rgba(248,245,238,.28); border-radius:2px; }
+  .progress-fill{ position:absolute; left:0; top:14px; height:2px; width:0; background:var(--accent); border-radius:2px; }
+  .progress button{
+    position:absolute; top:0; width:40px; height:40px; margin-left:-20px; background:none; border:0; padding:0;
+    color:rgba(248,245,238,.62); font-size:11px; letter-spacing:.1em; font-weight:500;
+  }
+  .progress button i{ display:block; width:9px; height:9px; border-radius:50%; background:#939bb5; margin:10px auto 5px; transition:all .4s; }
+  .progress button.active{ color:#f8f5ee; }
+  .progress button.active i{ background:#ffd98a; box-shadow:0 0 0 4px rgba(255,217,138,.3); transform:scale(1.3); }
+
+  /* ---------- detail panel: solid paper card ---------- */
+  .panel{
+    position:absolute; z-index:18; right:clamp(16px,5vw,72px); top:50%; width:min(400px,calc(100vw - 32px));
+    background:linear-gradient(to bottom,#f8f5ee,#f1ead9); color:var(--paper-ink); border-radius:6px; padding:30px 28px 24px;
+    box-shadow:0 36px 76px rgba(0,0,0,.55); pointer-events:auto; overflow:hidden;
+    opacity:0; transform:translateY(-42%) translateX(36px) rotate(.6deg); visibility:hidden;
+    transition:opacity .55s ease, transform .55s cubic-bezier(.22,.9,.26,1), visibility .55s;
+  }
+  .panel::before{ content:""; position:absolute; left:0; right:0; top:0; height:7px;
+    background:linear-gradient(to right,#12365e 0 55%,#e0a458 55% 100%); }
+  .panel.open{ opacity:1; transform:translateY(-50%); visibility:visible; }
+  .panel .p-no{ font-size:11px; letter-spacing:.34em; color:#808f9e; }
+  .panel h3{ margin:6px 0 2px; font-family:"Songti TC","PMingLiU",serif; font-size:27px; font-weight:600; letter-spacing:.1em; }
+  .panel .p-date{ font-size:12.5px; letter-spacing:.24em; color:#808f9e; }
+  .panel .p-body{ margin:16px 0 0; font-size:14.5px; line-height:2; color:#33566b; }
+  .panel-close{
+    position:absolute; top:14px; right:10px; width:40px; height:40px; border:0; background:none;
+    font-size:19px; color:#808f9e; border-radius:50%;
+  }
+  .panel-close:hover{ color:var(--deep); background:rgba(18,54,94,.08); }
+  .player{ display:flex; align-items:center; gap:18px; margin-top:22px; padding-top:20px; border-top:1px solid #d8d2c2; }
+  .vinyl{ position:relative; width:92px; height:92px; flex:none; }
+  .disc{
+    position:absolute; inset:0; border-radius:50%;
+    background:repeating-radial-gradient(circle, #121a34 0 2px, #242c4e 2px 4px);
+    box-shadow:0 10px 22px rgba(0,0,0,.45);
+  }
+  .disc::before{ content:""; position:absolute; inset:31%; border-radius:50%; background:#e0a458; }
+  .disc::after{ content:""; position:absolute; left:50%; top:50%; width:7px; height:7px; margin:-3.5px; border-radius:50%; background:var(--paper); }
+  .vinyl.spinning .disc{ animation:spin 2.6s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg);} }
+  .tonearm{
+    position:absolute; right:-4px; top:-4px; width:52px; height:4px; border-radius:2px; background:#939bb5;
+    transform-origin:right center; transform:rotate(24deg); transition:transform 1s ease;
+  }
+  .tonearm::before{ content:""; position:absolute; right:-5px; top:-5px; width:14px; height:14px; border-radius:50%; background:#3e6b7e; }
+  .vinyl.spinning .tonearm{ transform:rotate(38deg); }
+  .player-meta{ min-width:0; }
+  .player-meta b{ display:block; font-family:"Songti TC","PMingLiU",serif; font-size:15.5px; letter-spacing:.1em; }
+  .player-meta span{ display:block; margin-top:4px; font-size:12px; letter-spacing:.14em; color:#808f9e; line-height:1.8; }
+  #play-btn{
+    margin-top:12px; background:var(--deep); color:#fff; border:0; border-radius:999px; min-height:42px;
+    padding:9px 22px; font-size:13px; letter-spacing:.26em; text-indent:.26em;
+  }
+  #play-btn:hover{ background:#1a4979; }
+
+  @media (max-width:720px){
+    .intro{ top:13dvh; left:20px; right:20px; max-width:none; }
+    .intro h2{ font-size:25px; }
+    .intro p{ font-size:13.5px; line-height:1.9; }
+    .ticket-card{ right:16px; left:16px; width:auto; bottom:calc(var(--bottom-pad) + 20px); }
+    .ticket-main{ padding:18px 18px 16px; }
+    .fields{ grid-template-columns:1fr; gap:12px; margin-top:14px; }
+    .ticket-stub{ width:104px; padding:18px 12px; }
+    .keepsake{ display:none; }
+    .ribbon{ bottom:calc(var(--bottom-pad) + 66px); height:104px; }
+    .station-ticket{ width:146px; margin-left:-73px; padding:14px 14px 10px; }
+    .station-ticket .t-nm{ font-size:16.5px; }
+    .panel{ right:16px; left:16px; width:auto; top:auto; bottom:calc(var(--bottom-pad) + 58px);
+      transform:translateY(30px); max-height:62dvh; overflow:auto; }
+    .panel.open{ transform:none; }
+    .end-msg{ top:14dvh; }
+    .scroll-hint{ top:12dvh; }
+    .sign-board .nm{ font-size:14.5px; }
+    .tt-head{ font-size:11.5px; }
+    .pillar-sign{ display:none; }
+    .ad{ min-width:88px; }
+    :root{ --platform-top:66dvh; }
+    .train-svg{ height:calc(var(--train-w)*.50); }
+    .timetable{ padding:8px 10px; }
+    .tt-head{ margin-bottom:5px; }
+    .tt-row{ margin-top:6px; }
+    .tt-row i,.tt-row b{ height:7px; }
+    .bench,.machines,.trash,.dot,.cone{ bottom:20dvh; }
+    .dot{ width:30px; height:92px; }
+    .pillar{ bottom:18dvh; }
+    .bench{ min-width:96px; min-height:52px; }
+    .timetable{ min-width:118px; }
+    .machine{ min-width:26px; min-height:64px; }
+    .signpost{ min-width:76px; }
+    .tree{ min-width:44px; min-height:78px; }
+    .trash{ min-width:20px; min-height:36px; }
+    .dot{ min-height:48px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+    .cloud{ animation:none; }
+    .scroll-hint::after{ animation:none; }
+  }
+</style>
+</head>
+<body>
+<main id="scroll-space">
+  <section class="stage" id="stage" aria-label="YUNiverse 紀念列車">
+    <div class="city" id="city" aria-hidden="true">
+      <svg id="city-svg" viewBox="0 0 2600 420" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <span class="cloud" style="left:7%;top:11dvh;width:150px" aria-hidden="true"></span>
+    <span class="cloud" style="left:44%;top:7dvh;width:190px;animation-duration:34s" aria-hidden="true"></span>
+    <span class="cloud" style="left:76%;top:15dvh;width:128px;animation-duration:29s" aria-hidden="true"></span>
+    <span class="cloud" style="left:26%;top:19dvh;width:104px;animation-duration:38s" aria-hidden="true"></span>
+
+    <div class="departure-bg" id="departure-bg" aria-hidden="true"></div>
+    <div class="world-bg" id="world-bg" aria-hidden="true"></div>
+
+    <div class="track-bed" aria-hidden="true"></div>
+    <div class="sleepers" id="sleepers" aria-hidden="true"></div>
+    <div class="platform" aria-hidden="true"></div>
+    <div class="lit-track" id="lit-track" aria-hidden="true"></div>
+
+    <!-- streamlined train in the original teal-blue livery, big close-up side view -->
+    <div class="train-wrap" id="train" aria-hidden="true">
+      <svg class="train-svg" viewBox="0 0 920 300" preserveAspectRatio="none">
+        <defs>
+          <clipPath id="body-clip">
+            <path d="M38,92 Q38,64 78,60 L742,60 Q812,62 862,128 Q902,180 906,232 L906,252 Q906,268 888,268 L56,268 Q38,268 38,248 Z"/>
+          </clipPath>
+        </defs>
+        <ellipse cx="465" cy="290" rx="428" ry="9" fill="rgba(0,0,0,.4)"/>
+        <!-- pantograph -->
+        <g stroke="#939bb5" stroke-width="5" stroke-linecap="round">
+          <line x1="238" y1="58" x2="282" y2="22"/><line x1="326" y1="58" x2="282" y2="22"/>
+          <line x1="238" y1="58" x2="326" y2="58"/><line x1="252" y1="16" x2="314" y2="16"/>
+        </g>
+        <rect x="470" y="42" width="150" height="17" rx="7" fill="#86aab8"/>
+        <rect x="96" y="44" width="96" height="15" rx="6" fill="#96b8c4"/>
+        <!-- body -->
+        <path d="M38,92 Q38,64 78,60 L742,60 Q812,62 862,128 Q902,180 906,232 L906,252 Q906,268 888,268 L56,268 Q38,268 38,248 Z"
+              fill="#3e6b7e" stroke="#86aab8" stroke-width="2.5"/>
+        <g clip-path="url(#body-clip)">
+          <rect x="30" y="226" width="884" height="44" fill="#33566b"/>
+          <rect x="30" y="232" width="884" height="7" fill="#e0a458"/>
+          <rect x="30" y="246" width="884" height="24" fill="#2b4f5e"/>
+          <!-- roof band sweeping into the nose, warm lit windows -->
+          <path d="M54,94 L746,94 Q800,96 840,140 L862,170 L54,170 Z" fill="#86aab8"/>
+          <path d="M756,94 Q800,96 840,140 L862,170 L756,170 Z" fill="#7fa0ae"/>
+          <g fill="#ffd98a">
+            <rect x="80" y="106" width="62" height="52" rx="13"/>
+            <rect x="164" y="106" width="62" height="52" rx="13"/>
+            <rect x="412" y="106" width="62" height="52" rx="13"/>
+            <rect x="496" y="106" width="62" height="52" rx="13"/>
+          </g>
+          <g fill="rgba(248,245,238,.22)">
+            <polygon points="96,158 122,106 140,106 114,158"/>
+            <polygon points="180,158 206,106 224,106 198,158"/>
+            <polygon points="428,158 454,106 472,106 446,158"/>
+            <polygon points="512,158 538,106 556,106 530,158"/>
+            <polygon points="792,170 826,112 846,130 820,170"/>
+          </g>
+          <text x="452" y="216" font-family="'Songti TC','PMingLiU',serif" font-size="27"
+                letter-spacing="5" fill="#f8f5ee" text-anchor="middle">YUNiverse</text>
+        </g>
+        <!-- doors -->
+        <g fill="#386073" stroke="#86aab8" stroke-width="2.5">
+          <rect x="292" y="92" width="96" height="176" rx="7"/>
+          <rect x="612" y="92" width="96" height="176" rx="7"/>
+        </g>
+        <g fill="#ffd98a">
+          <rect x="306" y="112" width="28" height="76" rx="9"/>
+          <rect x="346" y="112" width="28" height="76" rx="9"/>
+          <rect x="626" y="112" width="28" height="76" rx="9"/>
+          <rect x="666" y="112" width="28" height="76" rx="9"/>
+        </g>
+        <g fill="rgba(248,245,238,.22)">
+          <polygon points="312,188 326,112 334,112 320,188"/>
+          <polygon points="632,188 646,112 654,112 640,188"/>
+        </g>
+        <line x1="340" y1="92" x2="340" y2="268" stroke="#86aab8" stroke-width="3"/>
+        <line x1="660" y1="92" x2="660" y2="268" stroke="#86aab8" stroke-width="3"/>
+        <circle cx="882" cy="222" r="10" fill="#ffd98a" stroke="#e0a458" stroke-width="2.5"/>
+        <rect x="884" y="240" width="24" height="7" rx="3.5" fill="#2b4f5e"/>
+        <!-- bogies and wheels -->
+        <g fill="#0e1428">
+          <rect x="92" y="256" width="152" height="27" rx="9"/>
+          <rect x="638" y="256" width="152" height="27" rx="9"/>
+          <circle cx="128" cy="282" r="17"/><circle cx="208" cy="282" r="17"/>
+          <circle cx="674" cy="282" r="17"/><circle cx="754" cy="282" r="17"/>
+        </g>
+        <g fill="#939bb5">
+          <circle cx="128" cy="282" r="6"/><circle cx="208" cy="282" r="6"/>
+          <circle cx="674" cy="282" r="6"/><circle cx="754" cy="282" r="6"/>
+        </g>
+      </svg>
+      <div class="door-spill" id="door-spill"></div>
+    </div>
+
+    <div class="departure" id="departure" aria-hidden="true"></div>
+    <div class="world-fg" id="world-fg" aria-hidden="true"></div>
+
+    <div class="waiting" id="waiting" aria-hidden="true" style="opacity:0">
+      <span class="dot" id="hero-passenger" style="--c:#d97c33"></span>
+      <span class="dot" style="--c:#86aab8"></span>
+      <span class="dot" style="--c:#e2c988"></span>
+    </div>
+
+    <div class="dim" aria-hidden="true"></div>
+
+    <div class="loading-ui" id="loading-ui">
+      <span class="sr-only">列車進站中，點擊畫面或按下 Enter 可略過</span>
+      <div class="pct" aria-hidden="true"><span id="pct">0</span><small>%</small></div>
+    </div>
+
+    <div class="intro">
+      <h2>這是一班為歌<br>與陪伴而開的列車。</h2>
+      <p>沿著月台，一站一站把走過的時間收好。先領一張紀念車票，我們一起上車。</p>
+    </div>
+
+    <form class="ticket-card" id="ticket-form" aria-label="紀念車票" aria-hidden="true" inert>
+      <div class="ticket-main">
+        <div class="route"><b>YUNiverse</b><span class="arrow">— — —</span><span>紀念車票</span></div>
+        <div class="fields">
+          <div class="field">
+            <label for="nickname">乘客暱稱</label>
+            <input id="nickname" name="nickname" type="text" maxlength="16" placeholder="寫下你的名字" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="boarding">從哪一站上車</label>
+            <select id="boarding" name="boarding">
+              <option value="">尚未決定</option>
+              <option value="第一站">第一站（站名待填）</option>
+              <option value="第二站">第二站（站名待填）</option>
+              <option value="第三站">第三站（站名待填）</option>
+              <option value="第四站">第四站（站名待填）</option>
+            </select>
+          </div>
+        </div>
+        <div class="ticket-actions">
+          <button id="punch-btn" type="submit">剪票上車</button>
+          <button id="skip-form" type="button">略過填寫</button>
+        </div>
+        <p class="ticket-note">不用註冊，寫不寫都可以上車。</p>
+        <span class="tear tear-main" aria-hidden="true"></span>
+      </div>
+      <div class="ticket-stub" aria-hidden="true">
+        <span class="tear tear-stub"></span>
+        <div class="stub-item"><small>車次</small><b>待填</b></div>
+        <div class="stub-item"><small>日期</small><b>待填</b></div>
+        <div class="stub-item"><small>座位</small><b>靠窗</b></div>
+      </div>
+    </form>
+
+    <div class="journey-ui" id="journey-ui" aria-hidden="true" inert>
+      <div class="keepsake" id="keepsake"><b id="keep-name">乘客</b> · <span id="keep-station">尚未決定上車站</span></div>
+      <div class="scroll-hint" id="scroll-hint">向下捲動，列車出發</div>
+      <div class="end-msg" id="end-msg">
+        <h2>軌道還在往前鋪。</h2>
+        <p>下一屏尚未製作。先在這裡停一會兒，<br>等下一段軌道接上來。</p>
+      </div>
+      <div class="ribbon" id="ribbon" role="group" aria-label="車站票"></div>
+      <nav class="progress" id="progress" aria-label="旅程進度">
+        <div class="progress-track"></div>
+        <div class="progress-fill" id="progress-fill"></div>
+      </nav>
+    </div>
+
+    <article class="panel" id="panel" aria-label="車站大事記" aria-hidden="true">
+      <button class="panel-close" id="panel-close" type="button" aria-label="關閉大事記">×</button>
+      <div class="p-no" id="p-no">第一站</div>
+      <h3 id="p-name">站名待填</h3>
+      <div class="p-date" id="p-date">日期待填</div>
+      <p class="p-body" id="p-body"></p>
+      <div class="player">
+        <div class="vinyl" id="vinyl" aria-hidden="true"><div class="disc"></div><div class="tonearm"></div></div>
+        <div class="player-meta">
+          <b>曲目待填</b>
+          <span>正式音檔待填<br>先聽一段環境示意音</span>
+          <button id="play-btn" type="button" aria-pressed="false">播放示意音</button>
+        </div>
+      </div>
+    </article>
+
+    <p class="sr-only" role="status" id="announcer"></p>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function(id){ return document.getElementById(id); };
+  var stage=$("stage"), train=$("train"), worldBg=$("world-bg"), worldFg=$("world-fg"),
+      city=$("city"), pctEl=$("pct"), lit=$("lit-track"), waiting=$("waiting"),
+      doorSpill=$("door-spill"), announcer=$("announcer");
+
+  /* four placeholder stations: outdoor / underground alternating,
+     same flat-vector style, different platform furnishings per station */
+  var STATIONS=[
+    {no:"第一站", short:"一", name:"站名待填", date:"日期待填", type:"out",
+     body:"大事記待填。這一站的故事，之後會寫在這裡——那時候的歌、那時候的人，都先留在月台上。"},
+    {no:"第二站", short:"二", name:"站名待填", date:"日期待填", type:"under",
+     body:"大事記待填。地下月台的這一站，之後會補上當時的里程碑與那首歌。"},
+    {no:"第三站", short:"三", name:"站名待填", date:"日期待填", type:"out",
+     body:"大事記待填。戶外月台的這一站，留給之後填入的回憶與片段。"},
+    {no:"第四站", short:"四", name:"站名待填", date:"日期待填", type:"under",
+     body:"大事記待填。這一站還沒寫完，列車先停下來等一等。"}
+  ];
+  /* prop layouts, left positions in % of the station scene */
+  var LAYOUTS=[
+    {pillars:[50], pillarSign:true,  timetable:13, bench:4,  machines:76, machinesBlue:true,  sign:66, trash:94},
+    {pillars:[15,85], dark:true,     timetable:26, bench:68, machines:5,  machinesBlue:false, sign:62, trash:63, ads:[8,74]},
+    {pillars:[29],                   timetable:57, bench:64, machines:36, machinesBlue:true,  sign:11, trash:88, sun:true},
+    {pillars:[9,90], dark:true,      timetable:11, bench:33, machines:77, machinesBlue:false, sign:52, trash:69, ads:[56,80]}
+  ];
+  var TREES=[
+    [[6,1.05],[24,.8],[86,1.15]],
+    [],
+    [[4,.9],[44,1.2],[90,.85]],
+    []
+  ];
+  /* sky top / horizon / silhouette per stop, all from the original night palette */
+  var THEMES=[
+    ["#0b1026","#4a424e","#182040"],
+    ["#10162c","#2f3860","#161e3c"],
+    ["#1b223e","#6b5855","#2f3860"],
+    ["#0e1428","#39436a","#121a34"],
+    ["#0b1026","#4a424e","#182040"]
+  ];
+  var MAX_P=3.55;
+
+  function hexRgb(h){ return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; }
+  function mix(a,b,t){ return a.map(function(v,i){ return Math.round(v+(b[i]-v)*t); }); }
+  function css(c){ return "rgb("+c[0]+","+c[1]+","+c[2]+")"; }
+  var themeRgb=THEMES.map(function(t){ return [hexRgb(t[0]),hexRgb(t[1]),hexRgb(t[2])]; });
+
+  /* dark city silhouette against the horizon, two rows of flat blocks */
+  (function buildCity(){
+    var svg=$("city-svg"), NS="http://www.w3.org/2000/svg";
+    var rows=[
+      {op:.5,  seed:[210,300,170,340,240,190,320,220,280,180,310,230,260,200,330,240]},
+      {op:.85, seed:[150,230,120,270,180,140,250,160,210,130,240,170,200,150,260,180]}
+    ];
+    rows.forEach(function(row,r){
+      var x=r?40:-30;
+      for(var i=0;x<2620;i++){
+        var w=110+((i*53+r*37)%90), h=row.seed[i%row.seed.length];
+        var rect=document.createElementNS(NS,"rect");
+        rect.setAttribute("x",x); rect.setAttribute("y",420-h);
+        rect.setAttribute("width",w); rect.setAttribute("height",h);
+        rect.setAttribute("fill","var(--city)"); rect.setAttribute("opacity",row.op);
+        svg.appendChild(rect);
+        x+=w+14+((i*29)%36);
+      }
+    });
+  })();
+
+  /* ---------- station scenery templates ---------- */
+  function timetableHTML(left){
+    var rows="";
+    for(var i=0;i<4;i++){
+      rows+='<div class="tt-row"><i></i><i></i><b'+(i===3?' class="r"':'')+'></b></div>';
+    }
+    return '<div class="timetable" style="left:'+left+'%"><div class="tt-head">時刻表</div>'+rows+'</div>';
+  }
+  function benchHTML(left){
+    return '<div class="bench" style="left:'+left+'%"><i class="l1"></i><i class="l2"></i></div>';
+  }
+  function machinesHTML(left,blue){
+    return '<div class="machines'+(blue?" blue":"")+'" style="left:'+left+'%">'+
+      '<div class="machine"></div><div class="machine"></div></div>';
+  }
+  function signpostHTML(left,st){
+    return '<div class="signpost" style="left:'+left+'%">'+
+      '<div class="sign-board"><span class="no">'+st.no+'</span><span class="nm">'+st.name+'</span></div>'+
+      '</div>';
+  }
+  function pillarHTML(left,layout){
+    var inner=layout.pillarSign?'<span class="pillar-sign"></span><span class="speaker"></span>':"";
+    return '<div class="pillar'+(layout.dark?" dark":"")+'" style="left:'+left+'%">'+inner+'</div>';
+  }
+  var PEOPLE=[["#d97c33","#86aab8","#e2c988"],["#3e6b7e","#939bb5","#e0a458"],
+              ["#86aab8","#d97c33","#5e6582"],["#939bb5","#e0a458","#3e6b7e"]];
+  function fgHTML(st,idx,withDots){
+    var L=LAYOUTS[idx], html="";
+    L.pillars.forEach(function(p){ html+=pillarHTML(p,L); });
+    html+=timetableHTML(L.timetable)+benchHTML(L.bench)+
+          machinesHTML(L.machines,L.machinesBlue)+signpostHTML(L.sign,st)+
+          '<div class="trash" style="left:'+L.trash+'%"></div>';
+    if(withDots){
+      html+='<span class="dot board-a" style="left:55%;--c:'+PEOPLE[idx][0]+';--walk-to:calc(var(--spacing)*.068)"></span>'+
+            '<span class="dot board-b" style="left:59.5%;--c:'+PEOPLE[idx][1]+';--walk-to:calc(var(--spacing)*.023)"></span>'+
+            '<span class="dot farewell" style="left:73.5%;--c:'+PEOPLE[idx][2]+'"></span>';
+    }
+    return html;
+  }
+  function bgHTML(st,idx){
+    var L=LAYOUTS[idx], html="";
+    if(st.type==="under"){
+      html+='<div class="under-wall"></div><div class="ceiling"></div>';
+      (L.ads||[]).forEach(function(a){ html+='<div class="ad" style="left:'+a+'%"></div>'; });
+    }else{
+      if(L.sun) html+='<div class="sun" style="right:11%"></div>';
+      html+='<div class="grass"></div>';
+      TREES[idx].forEach(function(t,i){
+        html+='<span class="tree'+(i===1?" pine":"")+'" style="left:'+t[0]+'%;--s:'+t[1]+'"></span>';
+      });
+      html+='<div class="railing"></div>';
+    }
+    return html;
+  }
+
+  /* departure platform = first station's scene, so boarding is seamless */
+  $("departure-bg").innerHTML='<div class="scene" style="left:-2.08vw;width:104vw">'+bgHTML(STATIONS[0],0)+'</div>';
+  $("departure").innerHTML='<div class="scene" style="left:-2.08vw;width:104vw">'+fgHTML(STATIONS[0],0,false)+'</div>';
+
+  var stationBgEls=[], stationFgEls=[];
+  STATIONS.forEach(function(st,idx){
+    var bg=document.createElement("div"); bg.className="scene"; bg.innerHTML=bgHTML(st,idx);
+    worldBg.appendChild(bg); stationBgEls.push(bg);
+    var fg=document.createElement("div"); fg.className="scene"; fg.innerHTML=fgHTML(st,idx,true);
+    worldFg.appendChild(fg); stationFgEls.push(fg);
+  });
+  var barrierBg=document.createElement("div"); barrierBg.className="scene";
+  barrierBg.innerHTML='<div class="grass"></div>'+
+    '<span class="tree" style="left:5%;--s:1"></span><div class="fence"></div>';
+  worldBg.appendChild(barrierBg);
+  var barrierFg=document.createElement("div"); barrierFg.className="scene";
+  barrierFg.innerHTML='<div class="track-end"></div>'+
+    '<div class="barrier-stripe" style="left:26%;width:48%"></div>'+
+    '<div class="barrier-legs" style="left:44.5%"></div>'+
+    '<div class="barrier-board" style="left:41.5%">施工中</div>'+
+    '<span class="cone" style="left:29%"></span><span class="cone" style="left:67%"></span>';
+  worldFg.appendChild(barrierFg);
+
+  /* ribbon tickets + progress dots */
+  var ribbon=$("ribbon"), ticketEls=[];
+  STATIONS.forEach(function(st,idx){
+    var b=document.createElement("button"); b.type="button"; b.className="station-ticket";
+    b.setAttribute("aria-label","展開"+st.no+"大事記");
+    b.innerHTML='<span class="t-no">'+st.no+'</span><span class="t-nm">'+st.name+'</span>'+
+      '<span class="t-dt">'+st.date+'</span><span class="t-open">點開這一站</span>';
+    b.addEventListener("click",function(){ openStation(idx); });
+    ribbon.appendChild(b); ticketEls.push(b);
+  });
+  var progress=$("progress"), dotBtns=[];
+  STATIONS.concat([{no:"施工中",short:"終"}]).forEach(function(st,idx){
+    var b=document.createElement("button"); b.type="button";
+    b.style.left=(idx===4?100:(idx/MAX_P*100))+"%";
+    b.setAttribute("aria-label", idx===4?"前往施工中路段":"前往"+st.no);
+    b.innerHTML="<i></i>"+st.short;
+    b.addEventListener("click",function(){ jumpTo(idx===4?MAX_P:idx); });
+    progress.appendChild(b); dotBtns.push(b);
+  });
+
+  /* layout metrics: one full-screen scene per station */
+  var spacing=1200, alignX=0;
+  function measure(){
+    spacing=Math.round(window.innerWidth*1.04);
+    alignX=-Math.round(spacing*0.02);
+    document.documentElement.style.setProperty("--spacing",spacing+"px");
+    stationBgEls.forEach(function(el,idx){ el.style.left=(idx*spacing)+"px"; el.style.width=spacing+"px"; });
+    stationFgEls.forEach(function(el,idx){ el.style.left=(idx*spacing)+"px"; el.style.width=spacing+"px"; });
+    barrierBg.style.left=(MAX_P*spacing)+"px"; barrierBg.style.width=spacing+"px";
+    barrierFg.style.left=(MAX_P*spacing)+"px"; barrierFg.style.width=spacing+"px";
+    /* waiting people on the platform left of the train (it docks at 85%),
+       the hero passenger walks right along the train to the door */
+    var base=Math.max(10, train.offsetLeft-Math.round(train.offsetWidth*0.21));
+    var kids=waiting.children;
+    for(var i=0;i<kids.length;i++) kids[i].style.left=(base+i*Math.round(train.offsetWidth*0.062))+"px";
+  }
+
+  /* ---------- phase 1: loading ---------- */
+  var loadStart=null, loadDone=false, loadE=0, LOAD_MS=reduced?60:2900;
+  function trainAt(t){ /* t:0..1 synced to percent; same big size the whole way,
+                         nose eases in and stops at ~85% of the width, fully in frame */
+    var dockHead=train.offsetLeft+train.offsetWidth;
+    var startHead=window.innerWidth*0.06;
+    var endHead=window.innerWidth*0.85;
+    var head=startHead+(endHead-startHead)*t;
+    train.style.transform="translateX("+(head-dockHead)+"px)";
+    lit.style.width=Math.max(0,train.getBoundingClientRect().left)+"px";
+  }
+  function loadStep(ts){
+    if(loadDone) return;
+    if(!loadStart) loadStart=ts;
+    var t=Math.min(1,(ts-loadStart)/LOAD_MS);
+    loadE=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    pctEl.textContent=Math.round(loadE*100);
+    trainAt(loadE);
+    if(t<1) requestAnimationFrame(loadStep); else arrive();
+  }
+  var trainSettled=false;
+  function settleTrain(){
+    if(trainSettled) return; trainSettled=true;
+    train.style.transform="translateX(0px)";
+    if(!document.body.classList.contains("boarded")){
+      doorSpill.style.opacity=".85"; waiting.style.opacity="1";
+    }
+  }
+  /* sequence after parking: background dims, the short intro appears
+     and stays long enough to read, only then the ticket pops up */
+  var ticketReady=false, ticketTimer=null;
+  function showTicket(){
+    if(ticketReady||!loadDone) return; ticketReady=true;
+    clearTimeout(ticketTimer);
+    document.body.classList.add("ticket-ready");
+    var form=$("ticket-form"); form.removeAttribute("inert"); form.setAttribute("aria-hidden","false");
+    announcer.textContent="紀念車票出現了，寫下暱稱與上車站，或略過填寫直接剪票上車。";
+    if(window.innerWidth>720) setTimeout(function(){ $("nickname").focus({preventScroll:true}); },950);
+  }
+  function arrive(){
+    if(loadDone) return; loadDone=true;
+    pctEl.textContent="100"; trainAt(1);
+    settleTrain(); /* parked at the 85% spot; it stays there into screen 2 */
+    document.body.classList.add("arrived");
+    var lu=$("loading-ui"); lu.setAttribute("inert",""); lu.setAttribute("aria-hidden","true");
+    announcer.textContent="列車停靠完成。這是一班為歌與陪伴而開的列車，沿著月台一站一站把走過的時間收好。";
+    setTimeout(function(){ document.body.classList.add("introducing"); }, reduced?30:300);
+    ticketTimer=setTimeout(showTicket, reduced?350:3400);
+    setTimeout(function(){ lit.style.transition="opacity 1.2s"; lit.style.opacity="0"; },600);
+  }
+  /* no visible skip button: click / tap to arrive early, and again
+     during the intro if you have finished reading */
+  stage.addEventListener("click",function(){
+    if(!loadDone) arrive();
+    else if(!ticketReady && document.body.classList.contains("introducing")) showTicket();
+  });
+  measure(); trainAt(0); render(0);
+  requestAnimationFrame(loadStep);
+
+  /* ---------- punch / board ---------- */
+  var boarded=false;
+  function board(){
+    if(boarded||!ticketReady) return; boarded=true;
+    settleTrain();
+    var name=$("nickname").value.trim()||"乘客";
+    var from=$("boarding").value;
+    $("keep-name").textContent=name;
+    $("keep-station").textContent=from?("從"+from+"上車"):"尚未決定上車站";
+    /* hero passenger walks to the door */
+    var tr=train.getBoundingClientRect(), hero=$("hero-passenger").getBoundingClientRect();
+    var doorX=tr.left+tr.width*0.72;
+    document.documentElement.style.setProperty("--walk",(doorX-hero.left-4)+"px");
+    document.body.classList.add("punching");
+    var form=$("ticket-form"); form.setAttribute("inert",""); form.setAttribute("aria-hidden","true");
+    doorSpill.style.opacity="1";
+    announcer.textContent="剪票完成，列車即將出發。向下捲動開始旅程。";
+    setTimeout(function(){
+      document.body.classList.add("boarded");
+      waiting.style.opacity="";
+      var ju=$("journey-ui"); ju.removeAttribute("inert"); ju.setAttribute("aria-hidden","false");
+      measure(); render(0);
+      window.scrollTo(0,0);
+    }, reduced?500:2350);
+  }
+  $("ticket-form").addEventListener("submit",function(ev){ ev.preventDefault(); board(); });
+  $("skip-form").addEventListener("click",function(){ $("nickname").value=""; $("boarding").value=""; board(); });
+
+  /* ---------- journey scroll ---------- */
+  var targetP=0, currentP=0, activeStation=-1, panelStation=-1, snapTimer=null;
+  function journeyPx(){ return Math.max(1, document.documentElement.scrollHeight-window.innerHeight); }
+  function jumpTo(p){
+    if(!document.body.classList.contains("boarded")) return;
+    window.scrollTo({top:p/MAX_P*journeyPx(), behavior:reduced?"auto":"smooth"});
+  }
+  window.addEventListener("scroll",function(){
+    if(!document.body.classList.contains("boarded")) return;
+    targetP=Math.min(MAX_P, Math.max(0, window.scrollY/journeyPx()*MAX_P));
+    if(targetP>0.06) $("scroll-hint").style.opacity="0";
+    if(panelStation>=0 && Math.abs(targetP-panelStation)>0.32) closePanel();
+    if(!reduced){
+      clearTimeout(snapTimer);
+      snapTimer=setTimeout(function(){
+        var near=Math.round(targetP);
+        if(near>=0&&near<=3&&Math.abs(targetP-near)>0.015&&Math.abs(targetP-near)<0.17) jumpTo(near);
+      },160);
+    }
+  },{passive:true});
+
+  function applyTheme(p){
+    var i=Math.min(3,Math.floor(p)), t=Math.min(1,Math.max(0,p-i));
+    var a=themeRgb[i], b=themeRgb[i+1], root=document.documentElement.style;
+    root.setProperty("--sky-top",css(mix(a[0],b[0],t)));
+    root.setProperty("--sky-bot",css(mix(a[1],b[1],t)));
+    root.setProperty("--city",css(mix(a[2],b[2],t)));
+  }
+  function render(p){
+    applyTheme(p);
+    var x=alignX-p*spacing;
+    worldBg.style.transform="translateX("+x+"px)";
+    worldFg.style.transform="translateX("+x+"px)";
+    city.style.transform="translateX("+(-p*spacing*0.22)+"px)";
+    $("sleepers").style.backgroundPosition=(-p*spacing)+"px 0";
+    /* door light strongest when stopped at a station */
+    var near=Math.round(p), prox=Math.max(0,1-Math.abs(p-near)*2.4);
+    if(document.body.classList.contains("boarded")) doorSpill.style.opacity=(prox*0.9).toFixed(2);
+    stationFgEls.forEach(function(el,idx){
+      var glow=Math.max(0,1-Math.abs(p-idx)*1.7);
+      el.classList.toggle("lit", glow>0.55);
+    });
+    /* ribbon tickets */
+    var endFade=Math.max(0,1-Math.max(0,p-3.15)*2.6);
+    ticketEls.forEach(function(el,idx){
+      var d=idx-p, ad=Math.abs(d), step=window.innerWidth<720?132:196;
+      var sc=1.14-Math.min(.42,ad*.3), y=Math.min(34,ad*30);
+      el.style.transform="translateX("+(d*step)+"px) translateY("+y+"px) scale("+sc+") rotate("+(d*-2.2)+"deg)";
+      var op=Math.max(0,1-ad*.5)*endFade;
+      el.style.opacity=op.toFixed(2);
+      el.style.visibility=(op<0.04||Math.abs(d*step)>window.innerWidth/2+80)?"hidden":"visible";
+      el.style.zIndex=String(20-Math.round(ad*4));
+      el.style.pointerEvents=(ad<1.6&&endFade>0.1)?"auto":"none";
+      el.tabIndex=(ad<1.6&&endFade>0.1)?0:-1;
+    });
+    $("end-msg").style.opacity=Math.max(0,Math.min(1,(p-3.18)*3)).toFixed(2);
+    $("progress-fill").style.width=(p/MAX_P*100)+"%";
+    dotBtns.forEach(function(b,idx){
+      var pos=idx===4?MAX_P:idx;
+      b.classList.toggle("active", Math.abs(p-pos)<0.42);
+    });
+    /* station arrival: passengers play once */
+    if(document.body.classList.contains("boarded")&&near>=0&&near<=3&&Math.abs(p-near)<0.16&&near!==activeStation){
+      activeStation=near;
+      var el=stationFgEls[near];
+      if(!el.classList.contains("played")) el.classList.add("played");
+      announcer.textContent="列車停靠"+STATIONS[near].no+"，"+STATIONS[near].name+"。";
+    }
+  }
+  (function loop(){
+    var diff=targetP-currentP;
+    if(Math.abs(diff)>0.0004){
+      currentP+= reduced?diff:diff*0.085;
+      if(Math.abs(targetP-currentP)<=0.0004) currentP=targetP;
+      render(currentP);
+    }
+    requestAnimationFrame(loop);
+  })();
+
+  /* ---------- panel + player ---------- */
+  var panel=$("panel");
+  function openStation(idx){
+    jumpTo(idx);
+    panelStation=idx;
+    $("p-no").textContent=STATIONS[idx].no;
+    $("p-name").textContent=STATIONS[idx].name;
+    $("p-date").textContent=STATIONS[idx].date;
+    $("p-body").textContent=STATIONS[idx].body;
+    panel.classList.add("open"); panel.setAttribute("aria-hidden","false");
+    $("panel-close").focus({preventScroll:true});
+  }
+  function closePanel(){
+    panelStation=-1; panel.classList.remove("open"); panel.setAttribute("aria-hidden","true");
+  }
+  $("panel-close").addEventListener("click",closePanel);
+
+  var audioCtx=null, audioNodes=null, playing=false;
+  function setPlaying(on){
+    playing=on;
+    $("vinyl").classList.toggle("spinning",on);
+    var btn=$("play-btn");
+    btn.textContent=on?"暫停示意音":"播放示意音";
+    btn.setAttribute("aria-pressed",on?"true":"false");
+    if(on){
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      audioCtx.resume();
+      var gain=audioCtx.createGain(); gain.gain.value=0;
+      gain.gain.linearRampToValueAtTime(0.05,audioCtx.currentTime+1.2);
+      var filter=audioCtx.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value=720;
+      var oscs=[196,294,392].map(function(f,i){
+        var o=audioCtx.createOscillator(); o.type=i===2?"triangle":"sine"; o.frequency.value=f;
+        var g=audioCtx.createGain(); g.gain.value=i===0?0.6:0.28;
+        o.connect(g); g.connect(filter); o.start(); return o;
+      });
+      var lfo=audioCtx.createOscillator(), lfoG=audioCtx.createGain();
+      lfo.frequency.value=0.14; lfoG.gain.value=260;
+      lfo.connect(lfoG); lfoG.connect(filter.frequency); lfo.start();
+      filter.connect(gain); gain.connect(audioCtx.destination);
+      audioNodes={gain:gain,oscs:oscs,lfo:lfo};
+    }else if(audioNodes){
+      var n=audioNodes; audioNodes=null;
+      n.gain.gain.linearRampToValueAtTime(0,audioCtx.currentTime+0.5);
+      setTimeout(function(){ n.oscs.forEach(function(o){o.stop();}); n.lfo.stop(); },600);
+    }
+  }
+  $("play-btn").addEventListener("click",function(){ setPlaying(!playing); });
+
+  /* keyboard */
+  document.addEventListener("keydown",function(ev){
+    var tag=(ev.target&&ev.target.tagName)||"";
+    if(tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA") return;
+    if(!loadDone){
+      if(ev.key==="Enter"||ev.key===" "||ev.key==="Escape"){ ev.preventDefault(); arrive(); }
+      return;
+    }
+    if(!ticketReady){
+      if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); showTicket(); }
+      return;
+    }
+    if(ev.key==="Escape"&&panelStation>=0){ closePanel(); return; }
+    if(!document.body.classList.contains("boarded")) return;
+    if(ev.key==="ArrowRight"){ ev.preventDefault(); jumpTo(targetP>=3?MAX_P:Math.min(3,Math.floor(targetP)+1)); }
+    if(ev.key==="ArrowLeft"){ ev.preventDefault(); jumpTo(Math.max(0,Math.ceil(targetP)-1)); }
+  });
+
+  window.addEventListener("resize",function(){
+    measure();
+    if(document.body.classList.contains("boarded")) render(currentP);
+    else if(!loadDone) trainAt(loadE);
+  });
+  applyTheme(0);
+})();
+</script>
+</body>
+</html>
